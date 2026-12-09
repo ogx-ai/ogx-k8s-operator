@@ -21,20 +21,14 @@ env:
   GIT_USER_EMAIL: github-actions[bot]@users.noreply.github.com
 
 jobs:
-  test-e2e:
-    uses: ./.github/workflows/run-e2e-test.yml
-
-  generate-release:
+  # Pins versions on the release branch and pushes it before e2e runs (e2e needs
+  # a checkoutable ref); nothing is tagged or published until e2e passes.
+  prepare-release:
     runs-on: ubuntu-24.04
-    needs: test-e2e
-    if: always()
     outputs:
       operator_version: ${{ steps.validate.outputs.operator_version }}
       llamastack_version: ${{ steps.validate.outputs.llamastack_version }}
       release_branch: ${{ steps.validate.outputs.release_branch }}
-      e2e_success: ${{ needs.test-e2e.outputs.success }}
-      e2e_summary: ${{ needs.test-e2e.outputs.summary }}
-      e2e_run_url: ${{ needs.test-e2e.outputs.run_url }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -165,21 +159,6 @@ jobs:
         run: |
           make test
 
-      - name: Check E2E Test Results
-        run: |
-          echo "E2E Test Results:"
-          echo "Success: ${{ needs.test-e2e.outputs.success }}"
-          echo "Summary: ${{ needs.test-e2e.outputs.summary }}"
-          echo "Run URL: ${{ needs.test-e2e.outputs.run_url }}"
-
-          if [ "${{ needs.test-e2e.outputs.success }}" != "true" ]; then
-            echo "E2E tests failed - release cannot proceed"
-            echo "Check detailed logs: ${{ needs.test-e2e.outputs.run_url }}"
-            exit 1
-          else
-            echo "E2E tests passed - proceeding with release"
-          fi
-
       - name: Validate release image build
         shell: bash
         run: |
@@ -200,8 +179,15 @@ jobs:
             echo "✅ Committed release changes to ${{ steps.validate.outputs.release_branch }}"
           fi
 
+  # E2E against the pushed branch = tests the pinned llamastack_version.
+  test-e2e:
+    needs: prepare-release
+    uses: ./.github/workflows/run-e2e-test.yml
+    with:
+      ref: ${{ needs.prepare-release.outputs.release_branch }}
+
   build-release-arch:
-    needs: generate-release
+    needs: [prepare-release, test-e2e]
     strategy:
       fail-fast: false
       matrix:
@@ -214,8 +200,8 @@ jobs:
             platform: linux/arm64
     runs-on: ${{ matrix.runner }}
     env:
-      operator_version: ${{ needs.generate-release.outputs.operator_version }}
-      release_branch: ${{ needs.generate-release.outputs.release_branch }}
+      operator_version: ${{ needs.prepare-release.outputs.operator_version }}
+      release_branch: ${{ needs.prepare-release.outputs.release_branch }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -245,12 +231,12 @@ jobs:
             IMG=quay.io/ogx-ai/ogx-k8s-operator:v${{ env.operator_version }}-${{ matrix.arch }}
 
   finalize-release:
-    needs: [generate-release, build-release-arch]
+    needs: [prepare-release, test-e2e, build-release-arch]
     runs-on: ubuntu-24.04
     env:
-      operator_version: ${{ needs.generate-release.outputs.operator_version }}
-      llamastack_version: ${{ needs.generate-release.outputs.llamastack_version }}
-      release_branch: ${{ needs.generate-release.outputs.release_branch }}
+      operator_version: ${{ needs.prepare-release.outputs.operator_version }}
+      llamastack_version: ${{ needs.prepare-release.outputs.llamastack_version }}
+      release_branch: ${{ needs.prepare-release.outputs.release_branch }}
       IMG: quay.io/ogx-ai/ogx-k8s-operator
     steps:
       - name: Checkout code
