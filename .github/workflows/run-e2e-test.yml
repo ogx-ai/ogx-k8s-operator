@@ -5,6 +5,13 @@ on:
     types: [opened, synchronize, reopened]
     branches: [ main, feature/praxis ]
   workflow_call:
+    inputs:
+      # Git ref to test; release pipeline passes the pinned release branch.
+      ref:
+        description: 'Git ref to test (defaults to the event SHA)'
+        required: false
+        type: string
+        default: ''
     outputs:
       success:
         description: 'Whether the e2e tests passed successfully'
@@ -26,6 +33,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
