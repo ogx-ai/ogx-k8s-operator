@@ -511,7 +511,7 @@ release: yq kustomize yamlfmt ## Prepare release files with VERSION and LLAMASTA
 	@echo "Preparing release with operator version $(VERSION) and LlamaStack version $(LLAMASTACK_VERSION)"
 
 	# Update distributions.json with LlamaStack version and format as pretty JSON
-	$(call json-fmt,'to_entries | map(.value |= sub(":[^/]+$"; ":$(LLAMASTACK_VERSION)")) | from_entries',distributions.json)
+	$(call json-fmt,'to_entries | map(.value |= sub(":[^/]+$$"; ":$(LLAMASTACK_VERSION)")) | from_entries',distributions.json)
 
 	# Update kustomization files using Kustomize
 	cd config/manager && $(KUSTOMIZE) edit set image controller=quay.io/ogx-ai/ogx-k8s-operator:v$(VERSION)
